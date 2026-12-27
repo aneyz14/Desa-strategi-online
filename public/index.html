@@ -1,0 +1,168 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desa Strategi Online</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17251c;color:white;font-family:Arial,sans-serif}
+header{background:#263d2b;padding:16px;text-align:center}
+h1{margin:0;font-size:23px;color:#ffe08a}
+main{max-width:600px;margin:auto;padding:12px}
+.panel{background:#294332;padding:13px;border-radius:12px;margin:10px 0}
+input,button{padding:12px;border:0;border-radius:8px;font-size:15px}
+input{width:100%;margin:7px 0}
+button{background:#e5ad43;color:#251b0b;font-weight:bold;margin:4px;cursor:pointer}
+button:disabled{opacity:.5}
+.stats{display:flex;justify-content:space-around;gap:5px;flex-wrap:wrap}
+.stat{background:#17251c;padding:10px;border-radius:8px;flex:1;text-align:center}
+#village{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;background:#638b48;padding:8px;border-radius:10px}
+.tile{aspect-ratio:1;background:#83aa5c;border:2px solid #a7c875;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:25px;cursor:pointer}
+.tile small{font-size:9px;color:#10200e;font-weight:bold}
+.tile.selected{border:3px solid #ffe16b;background:#b6d77c}
+.actions{display:flex;flex-wrap:wrap;justify-content:center}
+#message{min-height:22px;color:#ffe08a;text-align:center}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>🏰 DESA STRATEGI ONLINE</h1>
+<small>Bangun desa • Latih pasukan • Serang musuh</small>
+</header>
+<main>
+<div class="panel" id="login">
+<h3>Masuk ke Desa</h3>
+<p>Buat ID pemain 3–20 karakter.</p>
+<input id="playerId" placeholder="Contoh: pemain123" maxlength="20">
+<button onclick="login()">MASUK / DAFTAR</button>
+<div id="loginMsg"></div>
+</div>
+
+<div id="game" class="hidden">
+<div class="panel">
+<b>👤 Pemain: <span id="name"></span></b>
+<div class="stats">
+<div class="stat">🪙 Emas<br><b id="gold">0</b></div>
+<div class="stat">💧 Elixir<br><b id="elixir">0</b></div>
+<div class="stat">🏆 Piala<br><b id="trophies">0</b></div>
+<div class="stat">⚔️ Pasukan<br><b id="troops">0</b></div>
+</div>
+</div>
+
+<div class="panel">
+<h3>🌳 Desa Saya</h3>
+<p><small>Pilih bangunan untuk meningkatkannya. Pilih tanah kosong untuk membangun menara.</small></p>
+<div id="village"></div>
+<p id="selectedInfo">Pilih bangunan atau tanah kosong.</p>
+<div class="actions">
+<button onclick="action('upgrade')">⬆️ Tingkatkan</button>
+<button onclick="action('build')">🏗️ Bangun Menara (150 emas)</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>⚔️ Aktivitas Desa</h3>
+<div class="actions">
+<button onclick="action('collect')">🪙 Ambil Sumber Daya</button>
+<button onclick="action('train')">🛡️ Latih Pasukan (50 elixir)</button>
+<button onclick="action('attack')">⚔️ Serang Musuh</button>
+</div>
+</div>
+<button onclick="logout()" style="background:#bd6b55;color:white">Keluar</button>
+</div>
+<div id="message"></div>
+</main>
+
+<script>
+let playerId="";
+let state=null;
+let selected=0;
+const icons={
+ town:"🏰",mine:"⛏️",store:"🏦",tower:"🏹",barracks:"⚔️"
+};
+const names={
+ town:"Balai Desa",mine:"Tambang",store:"Gudang",
+ tower:"Menara",barracks:"Barak"
+};
+
+function say(t){
+ document.getElementById("message").textContent=t;
+}
+async function login(){
+ const id=document.getElementById("playerId").value.trim().toLowerCase();
+ if(!/^[a-z0-9_-]{3,20}$/.test(id)){
+ document.getElementById("loginMsg").textContent="ID harus 3–20 karakter.";
+ return;
+ }
+ try{
+ const r=await fetch("/api/login",{
+ method:"POST",
+ headers:{"Content-Type":"application/json"},
+ body:JSON.stringify({playerId:id})
+ });
+ const d=await r.json();
+ if(!r.ok)throw Error(d.error);
+ playerId=id;state=d.state;
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("game").classList.remove("hidden");
+ document.getElementById("name").textContent=id;
+ render();
+ say("Selamat datang di desa!");
+ }catch(e){
+ document.getElementById("loginMsg").textContent=e.message;
+ }
+}
+function render(){
+ if(!state)return;
+ gold.textContent=state.gold;
+ elixir.textContent=state.elixir;
+ trophies.textContent=state.trophies;
+ troops.textContent=state.troops;
+ const map=document.getElementById("village");
+ map.innerHTML="";
+ for(let i=0;i<25;i++){
+ const b=state.buildings.find(x=>x.pos===i);
+ const tile=document.createElement("div");
+ tile.className="tile"+(selected===i?" selected":"");
+ tile.innerHTML=b?
+ icons[b.type]+"<small>"+names[b.type]+" Lv."+b.level+"</small>":
+ "🌿<small>Tanah</small>";
+ tile.onclick=()=>{
+ selected=i;
+ render();
+ const chosen=state.buildings.find(x=>x.pos===i);
+ selectedInfo.textContent=chosen?
+ names[chosen.type]+" level "+chosen.level:
+ "Tanah kosong. Bisa dibangun menara.";
+ };
+ map.appendChild(tile);
+ }
+}
+async function action(type){
+ try{
+ const body={action:type};
+ if(type==="upgrade"||type==="build")body.pos=selected;
+ const r=await fetch("/api/action/"+encodeURIComponent(playerId),{
+ method:"POST",
+ headers:{"Content-Type":"application/json"},
+ body:JSON.stringify(body)
+ });
+ const d=await r.json();
+ if(!r.ok)throw Error(d.error);
+ state=d;
+ render();
+ say("Berhasil! Desa kamu berkembang.");
+ }catch(e){say(e.message);}
+}
+function logout(){
+ playerId="";state=null;
+ document.getElementById("game").classList.add("hidden");
+ document.getElementById("login").classList.remove("hidden");
+ say("Kamu sudah keluar.");
+}
+</script>
+</body>
+</html>
